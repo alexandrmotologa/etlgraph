@@ -115,7 +115,7 @@ export function QuarantineClient() {
             <option value="">All batches</option>
             {batches.map((b) => (
               <option key={b.batch_id} value={b.batch_id}>
-                {b.filename} ({b.quarantined_rows} quarantined)
+                {b.filename} · {b.batch_id.slice(0, 12)} ({b.quarantined_rows} quarantined)
               </option>
             ))}
           </select>

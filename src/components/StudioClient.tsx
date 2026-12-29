@@ -87,8 +87,10 @@ export function StudioClient() {
         setSchemas(s);
         setDatasets(d);
         setHealth(h);
-        if (s.length && !s.some((item) => item.id === selectedSchemaId)) {
-          setSelectedSchemaId(s[0].id);
+        if (s.length) {
+          setSelectedSchemaId((curr) =>
+            s.some((item) => item.id === curr) ? curr : s[0].id,
+          );
         }
       })
       .catch((err) => {
@@ -101,7 +103,7 @@ export function StudioClient() {
     return () => {
       active = false;
     };
-  }, [selectedSchemaId]);
+  }, []);
 
   const activeSchema = useMemo(
     () => schemas.find((s) => s.id === (analysis?.target_schema || selectedSchemaId)) || schemas[0],
@@ -680,18 +682,29 @@ export function StudioClient() {
               )}
 
               <div className="mt-4 flex flex-col gap-3 border-t border-[#FDE68A] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <input
-                  type="text"
-                  value={reviewerNote}
-                  onChange={(e) => setReviewerNote(e.target.value)}
-                  maxLength={300}
-                  placeholder="Optional reviewer note stored with batch commit..."
-                  aria-label="Optional reviewer note"
-                  className="min-h-[40px] w-full flex-1 rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#64748B] sm:max-w-md"
-                />
+                <div className="w-full flex-1 sm:max-w-md">
+                  <input
+                    type="text"
+                    value={reviewerNote}
+                    onChange={(e) => setReviewerNote(e.target.value)}
+                    maxLength={300}
+                    placeholder="Optional reviewer note stored with batch commit..."
+                    aria-label="Optional reviewer note"
+                    className="min-h-[40px] w-full rounded-md border border-[#CBD5E1] bg-[#FFFFFF] px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#64748B]"
+                  />
+                  {analysis.duplicate_targets.length > 0 && (
+                    <p className="mt-1.5 text-xs font-medium text-[#BE123C]">
+                      Resolve duplicate target mappings ({analysis.duplicate_targets.join(", ")}) before committing.
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
-                  disabled={isCommitting || isPreviewing}
+                  disabled={
+                    isCommitting ||
+                    isPreviewing ||
+                    analysis.duplicate_targets.length > 0
+                  }
                   onClick={() => void handleCommit()}
                   className="inline-flex min-h-[42px] w-full shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[#0F766E] px-5 py-2 text-sm font-semibold text-white transition-transform duration-100 hover:bg-[#115E59] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >

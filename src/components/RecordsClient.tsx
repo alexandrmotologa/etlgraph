@@ -136,7 +136,7 @@ export function RecordsClient() {
             <option value="">All batches</option>
             {batches.map((b) => (
               <option key={b.batch_id} value={b.batch_id}>
-                {b.filename} ({b.clean_rows} clean)
+                {b.filename} · {b.batch_id.slice(0, 12)} ({b.clean_rows} clean)
               </option>
             ))}
           </select>
