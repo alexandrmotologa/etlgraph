@@ -23,7 +23,7 @@ export function ColumnMapper({
   const thresholdPct = Math.round(threshold * 100);
 
   return (
-    <section className="grid-surface rounded-lg" aria-label="Column schema mapping matrix">
+    <section className="grid-surface min-w-0 max-w-full rounded-lg" aria-label="Column schema mapping matrix">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-4 py-3 sm:px-5">
         <div>
           <h2 className="text-base font-semibold text-[#0F172A]">
@@ -118,7 +118,7 @@ export function ColumnMapper({
                         const val = e.target.value;
                         onOverrideChange(m.source_column, val === "__ignore__" ? null : val);
                       }}
-                      className={`min-h-[38px] w-full max-w-[220px] rounded-md border bg-[#FFFFFF] px-2.5 py-1.5 text-sm text-[#0F172A] transition-colors disabled:cursor-not-allowed disabled:bg-[#F1F5F9] ${
+                      className={`min-h-[38px] w-full min-w-[200px] max-w-[260px] rounded-md border bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] transition-colors disabled:cursor-not-allowed disabled:bg-[#F1F5F9] ${
                         m.duplicate_target
                           ? "border-[#E11D48]"
                           : isLow
@@ -129,7 +129,7 @@ export function ColumnMapper({
                       <option value="__ignore__">Ignore column</option>
                       {schema.fields.map((field) => (
                         <option key={field.name} value={field.name}>
-                          {field.label} ({field.name}){field.required ? " *" : ""}
+                          {field.label}{field.required ? " *" : ""}
                         </option>
                       ))}
                     </select>

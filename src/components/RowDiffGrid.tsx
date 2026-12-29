@@ -42,9 +42,9 @@ export function RowDiffGrid({ rows, schema }: RowDiffGridProps) {
   const slice = filtered.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   return (
-    <section className="grid-surface rounded-lg" aria-label="Before and after row diff preview">
+    <section className="grid-surface min-w-0 max-w-full rounded-lg" aria-label="Before and after row diff preview">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-4 py-3 sm:px-5">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-base font-semibold text-[#0F172A]">
             Before / After Row Diff Preview
           </h2>
@@ -53,8 +53,8 @@ export function RowDiffGrid({ rows, schema }: RowDiffGridProps) {
           </p>
         </div>
 
-        <div className="table-scroll">
-          <div className="flex items-center gap-1" role="tablist" aria-label="Filter rows by outcome">
+        <div className="table-scroll min-w-0 max-w-full">
+          <div className="flex w-max items-center gap-1" role="tablist" aria-label="Filter rows by outcome">
             {FILTER_TABS.map((tab) => {
               const active = filter === tab.id;
               return (
@@ -192,20 +192,22 @@ export function RowDiffGrid({ rows, schema }: RowDiffGridProps) {
                         <td
                           key={field.name}
                           title={cell.message || undefined}
-                          className={`font-mono-data max-w-[230px] px-3 py-2.5 ${cellClass}`}
+                          className={`font-mono-data whitespace-nowrap px-3 py-2.5 ${cellClass}`}
                         >
                           {changed ? (
                             <div className="flex flex-col gap-0.5">
-                              <span className="truncate text-[11px] line-through opacity-70">
+                              <span className="max-w-[260px] truncate text-[11px] line-through opacity-75">
                                 {cell.raw || "(empty)"}
                               </span>
-                              <span className="flex items-center gap-1 break-words font-medium">
+                              <span className="flex items-center gap-1 font-medium">
                                 <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                <span className="break-all">{cell.clean || "(empty)"}</span>
+                                <span className="max-w-[260px] truncate">{cell.clean || "(empty)"}</span>
                               </span>
                             </div>
                           ) : (
-                            <span className="break-all">{cell.clean || cell.raw || "(empty)"}</span>
+                            <span className="inline-block max-w-[260px] truncate align-bottom">
+                              {cell.clean || cell.raw || "(empty)"}
+                            </span>
                           )}
                         </td>
                       );

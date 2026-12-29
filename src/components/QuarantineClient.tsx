@@ -157,7 +157,7 @@ export function QuarantineClient() {
         </div>
       )}
 
-      <section className="grid-surface rounded-lg">
+      <section className="grid-surface min-w-0 max-w-full rounded-lg">
         {loading ? (
           <div className="space-y-3 p-5">
             <div className="h-10 animate-pulse rounded bg-[#E2E8F0]" />

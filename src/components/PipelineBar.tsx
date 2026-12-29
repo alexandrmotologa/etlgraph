@@ -35,7 +35,7 @@ export function PipelineBar({ statuses, timings, isStreaming }: PipelineBarProps
   return (
     <section
       aria-label="LangGraph execution pipeline"
-      className="grid-surface rounded-lg p-3 sm:p-4"
+      className="grid-surface min-w-0 max-w-full rounded-lg p-3 sm:p-4"
     >
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-[#0F172A]">LangGraph Pipeline</span>
@@ -85,12 +85,12 @@ export function PipelineBar({ statuses, timings, isStreaming }: PipelineBarProps
                         {node.label}
                       </span>
                       {typeof ms === "number" && (
-                        <span className="font-mono-data whitespace-nowrap text-[11px] opacity-85">
+                        <span className="font-mono-data whitespace-nowrap text-[11px]">
                           {ms.toFixed(1)}ms
                         </span>
                       )}
                     </div>
-                    <div className="whitespace-nowrap text-[11px] opacity-80">{node.detail}</div>
+                    <div className="whitespace-nowrap text-[11px]">{node.detail}</div>
                   </div>
                 </div>
                 {index < NODES.length - 1 && (

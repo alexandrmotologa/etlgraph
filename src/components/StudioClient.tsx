@@ -377,7 +377,7 @@ export function StudioClient() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 max-w-full space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="heading-page font-semibold text-[#0F172A]">
@@ -403,7 +403,7 @@ export function StudioClient() {
         aria-label="Upload or choose sample dataset"
         className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
       >
-        <div className="grid-surface rounded-lg p-4">
+        <div className="grid-surface min-w-0 max-w-full rounded-lg p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#0F172A]">Sample European Datasets</h2>
             <span className="text-xs text-[#475569]">Real messy exports</span>
@@ -453,7 +453,7 @@ export function StudioClient() {
             const dropped = e.dataTransfer.files?.[0];
             if (dropped) void handleFileUpload(dropped);
           }}
-          className={`grid-surface flex flex-col justify-between rounded-lg p-4 transition-colors ${
+          className={`grid-surface flex min-w-0 max-w-full flex-col justify-between rounded-lg p-4 transition-colors ${
             dragActive ? "border-[#0D9488] bg-[#F0FDFA]" : ""
           }`}
         >
@@ -483,7 +483,11 @@ export function StudioClient() {
               <span className="font-mono-data font-medium text-[#0F172A]">.tsv</span>, or{" "}
               <span className="font-mono-data font-medium text-[#0F172A]">.json</span> file here
             </p>
+            <label htmlFor="tabular-file-upload" className="sr-only">
+              Upload CSV, TSV, or JSON file
+            </label>
             <input
+              id="tabular-file-upload"
               ref={fileInputRef}
               type="file"
               accept=".csv,.tsv,.json,text/csv,text/tab-separated-values,application/json"
@@ -542,7 +546,7 @@ export function StudioClient() {
       )}
 
       {analysis && activeSchema && (
-        <div className="space-y-5">
+        <div className="min-w-0 max-w-full space-y-5">
           <div className="grid-surface flex flex-wrap items-center justify-between gap-4 rounded-lg px-4 py-3 sm:px-5">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
               <div>

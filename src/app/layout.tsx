@@ -41,7 +41,7 @@ export default function RootLayout({
     >
       <body className="flex min-h-[100dvh] flex-col bg-[#F8FAFC] text-[#0F172A]">
         <NavBar />
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
         <footer className="border-t border-[#E2E8F0] bg-[#FFFFFF]">
