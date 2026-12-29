@@ -713,43 +713,53 @@ def normalize_and_audit_rows(
 
         record_key = _compute_record_key(schema, normalized, row_index)
 
+        # Do not let rows already slated for quarantine poison duplicate detection for healthy rows.
+        pre_quarantine = any(
+            effective_policies.get(issue["code"], "quarantine") == "quarantine"
+            for issue in row_issues
+        )
+
         # Duplicate detection (exact primary key hash + near-duplicate name/amount/date).
         pk_present = bool(str(normalized.get(schema.primary_key, "")).strip())
-        if pk_present and record_key in seen_exact_keys:
-            dup_of = seen_exact_keys[record_key]
-            msg = f"Exact duplicate of row #{dup_of + 1} (key '{record_key}')."
-            row_issues.append({"code": "DUPLICATE_KEY", "field": schema.primary_key, "message": msg})
-            anomaly_counts["DUPLICATE_KEY"] = anomaly_counts.get("DUPLICATE_KEY", 0) + 1
-        else:
-            if pk_present:
-                seen_exact_keys[record_key] = row_index
+        if not pre_quarantine:
+            if pk_present and record_key in seen_exact_keys:
+                dup_of = seen_exact_keys[record_key]
+                msg = f"Exact duplicate of row #{dup_of + 1} (key '{record_key}')."
+                row_issues.append({"code": "DUPLICATE_KEY", "field": schema.primary_key, "message": msg})
+                anomaly_counts["DUPLICATE_KEY"] = anomaly_counts.get("DUPLICATE_KEY", 0) + 1
+            else:
+                if pk_present:
+                    seen_exact_keys[record_key] = row_index
 
-            # Check near-duplicate on name + amount_cents + date.
-            name_val = str(
-                normalized.get("customer_name") or normalized.get("full_name") or ""
-            ).lower().strip()
-            cents_val = normalized.get("amount_cents")
-            if cents_val is None:
-                cents_val = normalized.get("estimated_budget_cents")
-            date_val = str(
-                normalized.get("invoice_date")
-                or normalized.get("order_date")
-                or normalized.get("signup_date")
-                or ""
-            )
-            if name_val and cents_val is not None:
-                for prev_idx, prev_name, prev_cents, prev_date in seen_fingerprints:
-                    if prev_cents == cents_val and (prev_date == date_val or not date_val or not prev_date):
-                        ratio = SequenceMatcher(None, name_val, prev_name).ratio()
-                        if ratio >= 0.86:
-                            msg = (
-                                f"Near-duplicate of row #{prev_idx + 1} "
-                                f"({int(ratio * 100)}% name match + same amount)."
-                            )
-                            row_issues.append({"code": "NEAR_DUPLICATE", "field": "customer_name", "message": msg})
-                            anomaly_counts["NEAR_DUPLICATE"] = anomaly_counts.get("NEAR_DUPLICATE", 0) + 1
-                            break
-                seen_fingerprints.append((row_index, name_val, cents_val, date_val))
+                # Check near-duplicate on name + amount_cents + date.
+                name_val = str(
+                    normalized.get("customer_name") or normalized.get("full_name") or ""
+                ).lower().strip()
+                cents_val = normalized.get("amount_cents")
+                if cents_val is None:
+                    cents_val = normalized.get("estimated_budget_cents")
+                date_val = str(
+                    normalized.get("invoice_date")
+                    or normalized.get("order_date")
+                    or normalized.get("signup_date")
+                    or ""
+                )
+                if name_val and cents_val is not None:
+                    is_near_dup = False
+                    for prev_idx, prev_name, prev_cents, prev_date in seen_fingerprints:
+                        if prev_cents == cents_val and (prev_date == date_val or not date_val or not prev_date):
+                            ratio = SequenceMatcher(None, name_val, prev_name).ratio()
+                            if ratio >= 0.86:
+                                msg = (
+                                    f"Near-duplicate of row #{prev_idx + 1} "
+                                    f"({int(ratio * 100)}% name match + same amount)."
+                                )
+                                row_issues.append({"code": "NEAR_DUPLICATE", "field": "customer_name", "message": msg})
+                                anomaly_counts["NEAR_DUPLICATE"] = anomaly_counts.get("NEAR_DUPLICATE", 0) + 1
+                                is_near_dup = True
+                                break
+                    if not is_near_dup:
+                        seen_fingerprints.append((row_index, name_val, cents_val, date_val))
 
         # Apply human-selected handling policies to decide row fate.
         should_quarantine = False

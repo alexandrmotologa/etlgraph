@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import re
 import sqlite3
 import threading
 import uuid
@@ -431,8 +432,9 @@ class SQLiteStorage(StorageBackend):
             where.append("target_schema = ?")
             params.append(target_schema)
         if search:
-            where.append("(record_key LIKE ? OR rag_text LIKE ?)")
-            like = f"%{search.strip()}%"
+            escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            where.append("(record_key LIKE ? ESCAPE '\\' OR rag_text LIKE ? ESCAPE '\\')")
+            like = f"%{escaped}%"
             params.extend([like, like])
         clause = " AND ".join(where)
 
@@ -522,6 +524,22 @@ class SupabaseStorage(StorageBackend):
             "Authorization": f"Bearer {service_role_key}",
             "Content-Type": "application/json",
         }
+        self._fallback_lock = threading.Lock()
+        self._fallback_windows: dict[tuple[str, int], int] = {}
+
+    def _consume_local_fallback(self, bucket_key: str, limit: int, window_seconds: int) -> tuple[bool, int]:
+        now_epoch = int(dt.datetime.now(dt.UTC).timestamp())
+        window_start = (now_epoch // max(window_seconds, 1)) * max(window_seconds, 1)
+        with self._fallback_lock:
+            stale_keys = [k for k in self._fallback_windows if k[1] < now_epoch - 3600]
+            for k in stale_keys:
+                self._fallback_windows.pop(k, None)
+            key = (bucket_key, window_start)
+            count = self._fallback_windows.get(key, 0) + 1
+            self._fallback_windows[key] = count
+        allowed = count <= max(limit, 1)
+        remaining = max(max(limit, 1) - count, 0)
+        return allowed, remaining
 
     def _parse_total(self, resp: httpx.Response, fallback: int) -> int:
         content_range = resp.headers.get("content-range", "")
@@ -548,8 +566,9 @@ class SupabaseStorage(StorageBackend):
                 if rows:
                     return bool(rows[0]["allowed"]), int(rows[0]["remaining"])
         except Exception as exc:  # noqa: BLE001
-            logger.warning("supabase_rate_limit_error error=%s", type(exc).__name__)
-        return True, limit
+            logger.warning("supabase_rate_limit_fallback error=%s", type(exc).__name__)
+            return self._consume_local_fallback(bucket_key, limit, window_seconds)
+        return self._consume_local_fallback(bucket_key, limit, window_seconds)
 
     def upsert_batch(self, batch: dict[str, Any]) -> dict[str, Any]:
         now = _utc_now_iso()
@@ -617,58 +636,10 @@ class SupabaseStorage(StorageBackend):
         clean_records: list[dict[str, Any]],
         quarantine_rows: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        now = _utc_now_iso()
-        with httpx.Client(timeout=15.0) as client:
-            # Clear prior quarantine rows for idempotent re-commit on the same batch.
-            del_resp = client.delete(
-                f"{self.base_url}/etlgraph_quarantine",
-                headers=self.headers,
-                params={"workspace_id": f"eq.{workspace_id}", "batch_id": f"eq.{batch_id}"},
-            )
-            del_resp.raise_for_status()
-
-            if clean_records:
-                clean_payload = [
-                    {
-                        "batch_id": batch_id,
-                        "workspace_id": workspace_id,
-                        "target_schema": r["target_schema"],
-                        "record_key": r["record_key"],
-                        "normalized_json": r["normalized_json"],
-                        "rag_text": r["rag_text"],
-                        "updated_at": now,
-                    }
-                    for r in clean_records
-                ]
-                up_resp = client.post(
-                    f"{self.base_url}/etlgraph_clean_records",
-                    headers={**self.headers, "Prefer": "resolution=merge-duplicates"},
-                    params={"on_conflict": "workspace_id,record_key"},
-                    json=clean_payload,
-                )
-                up_resp.raise_for_status()
-
-            if quarantine_rows:
-                q_payload = [
-                    {
-                        "batch_id": batch_id,
-                        "workspace_id": workspace_id,
-                        "row_index": int(q["row_index"]),
-                        "raw_json": q["raw_json"],
-                        "attempted_json": q["attempted_json"],
-                        "issues": q["issues"],
-                    }
-                    for q in quarantine_rows
-                ]
-                q_resp = client.post(
-                    f"{self.base_url}/etlgraph_quarantine",
-                    headers=self.headers,
-                    json=q_payload,
-                )
-                q_resp.raise_for_status()
-
-            patch_payload = {
-                "status": "committed",
+        payload = {
+            "p_workspace_id": workspace_id,
+            "p_batch_id": batch_id,
+            "p_batch_update": {
                 "clean_rows": int(batch_update["clean_rows"]),
                 "fixed_rows": int(batch_update["fixed_rows"]),
                 "quarantined_rows": int(batch_update["quarantined_rows"]),
@@ -678,18 +649,35 @@ class SupabaseStorage(StorageBackend):
                 "anomalies_json": batch_update["anomalies_json"],
                 "policy_json": batch_update["policy_json"],
                 "summary_json": batch_update["summary_json"],
-                "updated_at": now,
-                "committed_at": now,
-            }
-            b_resp = client.patch(
-                f"{self.base_url}/etlgraph_batches",
-                headers={**self.headers, "Prefer": "return=representation"},
-                params={"workspace_id": f"eq.{workspace_id}", "batch_id": f"eq.{batch_id}"},
-                json=patch_payload,
+            },
+            "p_clean_records": [
+                {
+                    "target_schema": r["target_schema"],
+                    "record_key": r["record_key"],
+                    "normalized_json": r["normalized_json"],
+                    "rag_text": r["rag_text"],
+                }
+                for r in clean_records
+            ],
+            "p_quarantine_rows": [
+                {
+                    "row_index": int(q["row_index"]),
+                    "raw_json": q["raw_json"],
+                    "attempted_json": q["attempted_json"],
+                    "issues": q["issues"],
+                }
+                for q in quarantine_rows
+            ],
+        }
+        with httpx.Client(timeout=15.0) as client:
+            resp = client.post(
+                f"{self.base_url}/rpc/etlgraph_commit_batch",
+                headers=self.headers,
+                json=payload,
             )
-            b_resp.raise_for_status()
-            rows = b_resp.json()
-            return rows[0] if rows else patch_payload
+            resp.raise_for_status()
+            data = resp.json()
+            return data if isinstance(data, dict) else (data[0] if data else payload["p_batch_update"])
 
     def list_clean_records(
         self,
@@ -711,8 +699,10 @@ class SupabaseStorage(StorageBackend):
         if target_schema:
             params["target_schema"] = f"eq.{target_schema}"
         if search:
-            safe_q = search.strip().replace("*", "").replace(",", " ")
-            params["or"] = f"(record_key.ilike.*{safe_q}*,rag_text.ilike.*{safe_q}*)"
+            safe_q = re.sub(r"[*,()\"'\\]", " ", search.strip())
+            safe_q = re.sub(r"\s+", " ", safe_q).strip()
+            if safe_q:
+                params["or"] = f"(record_key.ilike.*{safe_q}*,rag_text.ilike.*{safe_q}*)"
         headers = {**self.headers, "Prefer": "count=exact"}
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(f"{self.base_url}/etlgraph_clean_records", headers=headers, params=params)
@@ -737,7 +727,7 @@ class SupabaseStorage(StorageBackend):
         if batch_id:
             params["batch_id"] = f"eq.{batch_id}"
         if issue_code:
-            params["issues"] = f"cs.[{{\"code\":\"{issue_code}\"}}]"
+            params["issues"] = f"cs.{json.dumps([{'code': issue_code}])}"
         headers = {**self.headers, "Prefer": "count=exact"}
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(f"{self.base_url}/etlgraph_quarantine", headers=headers, params=params)

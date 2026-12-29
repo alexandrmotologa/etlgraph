@@ -149,3 +149,101 @@ GRANT ALL ON TABLE public.etlgraph_batches TO service_role;
 GRANT ALL ON TABLE public.etlgraph_clean_records TO service_role;
 GRANT ALL ON TABLE public.etlgraph_quarantine TO service_role;
 GRANT ALL ON TABLE public.etlgraph_rate_limits TO service_role;
+
+-- Atomic batch commit RPC (single PostgreSQL transaction across quarantine, clean records, and batch status).
+CREATE OR REPLACE FUNCTION public.etlgraph_commit_batch(
+    p_workspace_id TEXT,
+    p_batch_id TEXT,
+    p_batch_update JSONB,
+    p_clean_records JSONB DEFAULT '[]'::jsonb,
+    p_quarantine_rows JSONB DEFAULT '[]'::jsonb
+)
+RETURNS public.etlgraph_batches
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+    v_now TIMESTAMPTZ := NOW();
+    v_row public.etlgraph_batches;
+BEGIN
+    SELECT * INTO v_row
+    FROM public.etlgraph_batches
+    WHERE workspace_id = p_workspace_id AND batch_id = p_batch_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Batch % not found in workspace %', p_batch_id, p_workspace_id
+            USING ERRCODE = 'P0002';
+    END IF;
+
+    DELETE FROM public.etlgraph_quarantine
+    WHERE workspace_id = p_workspace_id AND batch_id = p_batch_id;
+
+    INSERT INTO public.etlgraph_clean_records (
+        batch_id, workspace_id, target_schema, record_key,
+        normalized_json, rag_text, created_at, updated_at
+    )
+    SELECT
+        p_batch_id,
+        p_workspace_id,
+        r.target_schema,
+        r.record_key,
+        r.normalized_json,
+        r.rag_text,
+        v_now,
+        v_now
+    FROM jsonb_to_recordset(COALESCE(p_clean_records, '[]'::jsonb)) AS r(
+        target_schema TEXT,
+        record_key TEXT,
+        normalized_json JSONB,
+        rag_text TEXT
+    )
+    ON CONFLICT (workspace_id, record_key) DO UPDATE SET
+        batch_id = EXCLUDED.batch_id,
+        target_schema = EXCLUDED.target_schema,
+        normalized_json = EXCLUDED.normalized_json,
+        rag_text = EXCLUDED.rag_text,
+        updated_at = EXCLUDED.updated_at;
+
+    INSERT INTO public.etlgraph_quarantine (
+        batch_id, workspace_id, row_index, raw_json,
+        attempted_json, issues, created_at
+    )
+    SELECT
+        p_batch_id,
+        p_workspace_id,
+        q.row_index,
+        q.raw_json,
+        COALESCE(q.attempted_json, '{}'::jsonb),
+        COALESCE(q.issues, '[]'::jsonb),
+        v_now
+    FROM jsonb_to_recordset(COALESCE(p_quarantine_rows, '[]'::jsonb)) AS q(
+        row_index INTEGER,
+        raw_json JSONB,
+        attempted_json JSONB,
+        issues JSONB
+    );
+
+    UPDATE public.etlgraph_batches
+    SET status = 'committed',
+        clean_rows = COALESCE((p_batch_update->>'clean_rows')::integer, 0),
+        fixed_rows = COALESCE((p_batch_update->>'fixed_rows')::integer, 0),
+        quarantined_rows = COALESCE((p_batch_update->>'quarantined_rows')::integer, 0),
+        duplicates_skipped = COALESCE((p_batch_update->>'duplicates_skipped')::integer, 0),
+        date_locale = COALESCE(p_batch_update->>'date_locale', 'auto'),
+        mapping_json = COALESCE(p_batch_update->'mapping_json', '[]'::jsonb),
+        anomalies_json = COALESCE(p_batch_update->'anomalies_json', '[]'::jsonb),
+        policy_json = COALESCE(p_batch_update->'policy_json', '{}'::jsonb),
+        summary_json = COALESCE(p_batch_update->'summary_json', '{}'::jsonb),
+        updated_at = v_now,
+        committed_at = v_now
+    WHERE workspace_id = p_workspace_id AND batch_id = p_batch_id
+    RETURNING * INTO v_row;
+
+    RETURN v_row;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.etlgraph_commit_batch(TEXT, TEXT, JSONB, JSONB, JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.etlgraph_commit_batch(TEXT, TEXT, JSONB, JSONB, JSONB) TO service_role;

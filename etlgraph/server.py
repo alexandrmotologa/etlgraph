@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import time
 from typing import Any
 
@@ -36,7 +37,7 @@ from etlgraph.schemas import (
 )
 from etlgraph.seed import get_demo_dataset, list_demo_datasets
 from etlgraph.storage import create_storage
-from etlgraph.validators import normalize_and_audit_rows
+from etlgraph.validators import ISSUE_LABELS, normalize_and_audit_rows
 
 logging.basicConfig(
     level=logging.INFO,
@@ -84,7 +85,11 @@ async def security_headers_and_logging(request: Request, call_next):
 
 
 def _check_rate_limit(request: Request, workspace_id: str, action: str) -> None:
-    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if os.getenv("VERCEL") and forwarded:
+        client_ip = forwarded
+    else:
+        client_ip = request.client.host if request.client else "unknown"
     ip_hash = hashlib.sha256(client_ip.encode("utf-8")).hexdigest()[:12]
     bucket = f"{workspace_id}:{action}:{ip_hash}"
     allowed, remaining = storage.consume_rate_limit(bucket, settings.rate_limit_per_min, 60)
@@ -307,9 +312,11 @@ async def upload_batch_stream(
 def preview_batch(
     batch_id: str,
     body: PreviewRequest,
+    request: Request,
     x_workspace_id: str | None = Header(default=None),
 ) -> dict[str, Any]:
     workspace_id = _ws(x_workspace_id)
+    _check_rate_limit(request, workspace_id, "preview")
     batch = storage.get_batch(workspace_id, batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found.")
@@ -354,9 +361,28 @@ def commit_batch(
     batch = storage.get_batch(workspace_id, batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found.")
+    if batch.get("status") == "committed":
+        raise HTTPException(status_code=409, detail="Batch is already committed.")
 
     try:
         schema = _resolve_batch_schema(batch)
+        if body.mapping_overrides:
+            raw_payload = batch.get("raw_payload_json") or {}
+            profiles = profile_columns(raw_payload.get("headers") or [], raw_payload.get("rows") or [])
+            candidate_mappings = propose_mappings(profiles, schema, settings, overrides=body.mapping_overrides)
+            targets_seen: set[str] = set()
+            dup_targets: list[str] = []
+            for m in candidate_mappings:
+                tf = m.get("target_field")
+                if tf:
+                    if tf in targets_seen:
+                        dup_targets.append(tf)
+                    targets_seen.add(tf)
+            if dup_targets:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Duplicate target field assignment: {', '.join(sorted(set(dup_targets)))}. Resolve collisions before committing.",
+                )
         decision = body.model_dump()
         res = runner.commit(
             workspace_id=workspace_id,
@@ -371,6 +397,8 @@ def commit_batch(
             "quarantine_csv": f"/api/exports/{batch_id}/quarantine_csv",
         }
         return res
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
@@ -423,6 +451,11 @@ def list_quarantine(
     x_workspace_id: str | None = Header(default=None),
 ) -> dict[str, Any]:
     workspace_id = _ws(x_workspace_id)
+    if issue_code and issue_code not in ISSUE_LABELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported issue_code {issue_code!r}.",
+        )
     items, total = storage.list_quarantine(
         workspace_id=workspace_id,
         batch_id=batch_id,
