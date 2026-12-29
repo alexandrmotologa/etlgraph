@@ -282,3 +282,160 @@ def test_api_end_to_end_hitl_commit_export_and_cleanup(tmp_path: Path, monkeypat
     assert del_resp.json()["deleted"] is True
     assert client.get(f"/api/batches/{batch_id}", headers=headers).status_code == 404
     os.environ.pop("ETLGRAPH_SQLITE_PATH", None)
+
+
+def test_quarantined_row_does_not_poison_duplicate_detection() -> None:
+    """P0 regression: broken row #1 slated for quarantine must not block valid duplicate row #2."""
+    from etlgraph.validators import normalize_and_audit_rows
+
+    schema = resolve_target_schema("invoices")
+    mappings = [
+        {"source_column": "id", "target_field": "invoice_id"},
+        {"source_column": "name", "target_field": "customer_name"},
+        {"source_column": "email", "target_field": "customer_email"},
+        {"source_column": "date", "target_field": "invoice_date"},
+        {"source_column": "amount", "target_field": "amount"},
+        {"source_column": "iban", "target_field": "iban"},
+    ]
+    rows = [
+        {
+            "id": "INV-900",
+            "name": "Nordic GmbH",
+            "email": "ap@nordic.de",
+            "date": "2026-12-20",
+            "amount": "100.00 EUR",
+            "iban": "DE89 3704 0044 0532 0130 99",  # invalid Mod-97
+        },
+        {
+            "id": "INV-900",
+            "name": "Nordic GmbH",
+            "email": "ap@nordic.de",
+            "date": "2026-12-20",
+            "amount": "100.00 EUR",
+            "iban": "DE89 3704 0044 0532 0130 00",  # valid Mod-97
+        },
+    ]
+    audit = normalize_and_audit_rows(rows, schema, mappings)
+    assert audit["counts"]["quarantined_rows"] == 1
+    assert audit["counts"]["clean_rows"] == 1
+    assert audit["counts"]["duplicates_skipped"] == 0
+    assert audit["clean_records"][0]["normalized_json"]["iban"] == "DE89370400440532013000"
+
+
+def test_sql_export_handles_invalid_date_when_keep_flagged() -> None:
+    """P1 regression: invalid date kept flagged must emit NULL instead of breaking SQL DATE insert."""
+    schema = resolve_target_schema("invoices")
+    records = [
+        {
+            "id": "r-bad-date",
+            "record_key": "invoices:inv-bad",
+            "target_schema": "invoices",
+            "normalized_json": {
+                "invoice_id": "INV-BAD",
+                "customer_name": "Test GmbH",
+                "customer_email": "test@example.de",
+                "invoice_date": "2026-02-30",
+                "amount_cents": 5000,
+                "currency": "EUR",
+                "iban": "",
+                "notes": "",
+            },
+            "rag_text": "Invoice INV-BAD",
+        }
+    ]
+    sql_out = export_upsert_sql(records, schema)
+    assert "'2026-02-30'" not in sql_out
+    assert "NULL /* invalid date kept flagged */" in sql_out
+
+
+def test_supabase_filter_sanitization_and_rate_limit_fallback() -> None:
+    """P0/P1 regression: reject malicious PostgREST filter fragments and fallback rate limiter."""
+    from unittest.mock import MagicMock, patch
+
+    from etlgraph.storage import SupabaseStorage
+
+    store = SupabaseStorage("https://example.supabase.co", "service-key")
+    mock_resp = MagicMock()
+    mock_resp.headers = {"content-range": "0-0/0"}
+    mock_resp.json.return_value = []
+    mock_resp.raise_for_status.return_value = None
+
+    with patch("etlgraph.storage.httpx.Client") as mock_client_cls:
+        mock_client = mock_client_cls.return_value.__enter__.return_value
+        mock_client.get.return_value = mock_resp
+        store.list_clean_records("demo", search='foo),id.neq.0,or=(bar')
+        sent_params = mock_client.get.call_args.kwargs["params"]
+        assert "(" not in sent_params["or"][1:-1]
+        assert ")" not in sent_params["or"][1:-1]
+        assert "," in sent_params["or"]  # only the two legitimate ilike clauses
+
+        store.list_quarantine("demo", issue_code='X"}]')
+        q_params = mock_client.get.call_args.kwargs["params"]
+        assert q_params["issues"] == 'cs.[{"code": "X\\"}]"}]'
+
+    with patch("etlgraph.storage.httpx.Client") as mock_client_cls:
+        mock_client = mock_client_cls.return_value.__enter__.return_value
+        mock_client.post.side_effect = RuntimeError("network down")
+        allowed1, _ = store.consume_rate_limit("ws:preview:abc", limit=2, window_seconds=60)
+        allowed2, _ = store.consume_rate_limit("ws:preview:abc", limit=2, window_seconds=60)
+        allowed3, remaining3 = store.consume_rate_limit("ws:preview:abc", limit=2, window_seconds=60)
+        assert allowed1 is True
+        assert allowed2 is True
+        assert allowed3 is False and remaining3 == 0
+
+
+def test_api_guards_invalid_issue_code_duplicate_targets_and_recommit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P0/P2 regression: reject unknown issue_code, duplicate mapping commit, and re-commit."""
+    import importlib
+
+    db_file = tmp_path / "guards.db"
+    monkeypatch.setenv("ETLGRAPH_SQLITE_PATH", str(db_file))
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+
+    import etlgraph.server as server_mod
+
+    importlib.reload(server_mod)
+    client = TestClient(server_mod.app)
+    headers = {"X-Workspace-Id": "guard-ws"}
+
+    bad_q = client.get("/api/quarantine?issue_code=INVALID%22%7D]", headers=headers)
+    assert bad_q.status_code == 400
+
+    analyze = client.post(
+        "/api/batches/analyze",
+        headers=headers,
+        json={"dataset_id": "german_invoices", "target_schema": "invoices"},
+    )
+    assert analyze.status_code == 200
+    batch_id = analyze.json()["batch_id"]
+
+    # Two columns mapped to customer_email -> 400
+    dup_commit = client.post(
+        f"/api/batches/{batch_id}/commit",
+        headers=headers,
+        json={"mapping_overrides": {"Col_7": "customer_email"}},
+    )
+    assert dup_commit.status_code == 400
+    assert "Duplicate target field assignment" in dup_commit.json()["detail"]
+
+    # Valid commit succeeds -> second commit returns 409
+    ok_commit = client.post(
+        f"/api/batches/{batch_id}/commit",
+        headers=headers,
+        json={"mapping_overrides": {"Col_7": "notes"}},
+    )
+    assert ok_commit.status_code == 200
+
+    re_commit = client.post(
+        f"/api/batches/{batch_id}/commit",
+        headers=headers,
+        json={"mapping_overrides": {"Col_7": "notes"}},
+    )
+    assert re_commit.status_code == 409
+
+    # Cleanup via API
+    assert client.delete(f"/api/batches/{batch_id}", headers=headers).status_code == 200
+    os.environ.pop("ETLGRAPH_SQLITE_PATH", None)
