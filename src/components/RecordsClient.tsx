@@ -260,12 +260,14 @@ export function RecordsClient() {
                           {open ? (
                             <>
                               <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                              Hide
+                              <span>Hide</span>
+                              <span className="sr-only"> JSON for {rec.record_key}</span>
                             </>
                           ) : (
                             <>
                               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                              Inspect
+                              <span>Inspect</span>
+                              <span className="sr-only"> JSON for {rec.record_key}</span>
                             </>
                           )}
                         </button>

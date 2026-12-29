@@ -611,16 +611,16 @@ export function StudioClient() {
           {analysis.paused_at_hitl && !committedState && (
             <section
               aria-label="Human review gate policy controls"
-              className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-4 sm:p-5"
+              className="min-w-0 max-w-full rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-4 sm:p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-start gap-2.5">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
                   <PauseCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" aria-hidden="true" />
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="text-base font-semibold text-[#0F172A]">
                       Human Mapping & Policy Gate
                     </h2>
-                    <ul className="mt-1 space-y-0.5 text-xs text-[#78350F]">
+                    <ul className="mt-1 space-y-0.5 break-words text-xs text-[#78350F]">
                       {analysis.gate_reasons.map((reason, idx) => (
                         <li key={idx}>{reason}</li>
                       ))}
@@ -628,7 +628,7 @@ export function StudioClient() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor="date-locale-select" className="text-xs font-medium text-[#0F172A]">
                     Slash Date Locale
                   </label>
@@ -646,13 +646,13 @@ export function StudioClient() {
               </div>
 
               {analysis.anomalies.length > 0 && (
-                <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {analysis.anomalies.map((item) => (
                     <div
                       key={item.code}
-                      className="flex items-center justify-between gap-3 rounded-md border border-[#FDE68A] bg-[#FFFFFF] px-3 py-2"
+                      className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-[#FDE68A] bg-[#FFFFFF] px-3 py-2"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1 basis-[140px]">
                         <div className="font-mono-data truncate text-[11px] font-semibold text-[#0F172A]">
                           {item.code}
                         </div>

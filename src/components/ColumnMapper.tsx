@@ -157,7 +157,8 @@ export function ColumnMapper({
                       className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
                     >
                       <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {isExpanded ? "Hide" : "Inspect"}
+                      <span>{isExpanded ? "Hide" : "Inspect"}</span>
+                      <span className="sr-only"> signals for {m.source_column}</span>
                     </button>
                     {isExpanded && (
                       <div className="mt-2 ml-auto w-56 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-left text-xs text-[#334155]">
