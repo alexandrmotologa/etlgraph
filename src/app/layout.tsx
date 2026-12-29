@@ -24,9 +24,24 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://etlgraph.vercel.app"),
   title: "etlgraph | Tabular Data Cleaning & Schema-Mapping Studio",
   description:
     "Interactive LangGraph tabular data-cleaning, multilingual schema mapping, ISO 7064 Mod-97 IBAN validation, human-in-the-loop diff review, and PostgreSQL/RAG export.",
+  openGraph: {
+    title: "etlgraph | Tabular Data Cleaning & Schema-Mapping Studio",
+    description:
+      "Interactive LangGraph tabular data-cleaning, multilingual schema mapping, ISO 7064 Mod-97 IBAN validation, and PostgreSQL/RAG export.",
+    type: "website",
+    url: "https://etlgraph.vercel.app",
+    siteName: "etlgraph",
+  },
+  twitter: {
+    card: "summary",
+    title: "etlgraph | Tabular Data Cleaning & Schema-Mapping Studio",
+    description:
+      "Multilingual schema mapping, integer-cent normalization, Mod-97 IBAN validation, and human-gated Postgres/RAG export.",
+  },
 };
 
 export default function RootLayout({
