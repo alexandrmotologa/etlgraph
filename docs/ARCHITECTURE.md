@@ -22,5 +22,5 @@ In local long-running mode, LangGraph keeps checkpoints inside `MemorySaver`. In
 
 ## Storage Parity
 
-- **Supabase Postgres (isolated `etlgraph_*` tables):** used when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are configured. Row Level Security is enabled on every table with deny-by-default access for `anon` and `authenticated` roles; the FastAPI server mediates all reads and writes with strict workspace scoping and rate limiting via `etlgraph_consume_rate_limit`.
+- **Supabase Postgres (isolated `etlgraph_*` tables):** used when `SUPABASE_URL` and `SUPABASE_ANON_KEY` are configured. Row Level Security is enabled on every table with strict `x-workspace-id` header isolation (`public.etlgraph_current_workspace()`), zero `SECURITY DEFINER` functions, and least-privilege DML/RPC grants scoped to `etlgraph_*` (`etlgraph_consume_rate_limit`, `etlgraph_commit_batch`, both `SECURITY INVOKER`).
 - **SQLite WAL fallback:** used automatically for local development and offline testing when Supabase credentials are unset. Uses identical logical keys (`UNIQUE (workspace_id, record_key)`), foreign keys, indexes, and fixed-window rate limiting.

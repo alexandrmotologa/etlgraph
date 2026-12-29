@@ -517,15 +517,21 @@ class SQLiteStorage(StorageBackend):
 class SupabaseStorage(StorageBackend):
     backend_name = "supabase_postgres"
 
-    def __init__(self, url: str, service_role_key: str) -> None:
+    def __init__(self, url: str, api_key: str) -> None:
         self.base_url = f"{url.rstrip('/')}/rest/v1"
         self.headers = {
-            "apikey": service_role_key,
-            "Authorization": f"Bearer {service_role_key}",
+            "apikey": api_key,
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
         self._fallback_lock = threading.Lock()
         self._fallback_windows: dict[tuple[str, int], int] = {}
+
+    def _ws_headers(self, workspace_id: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+        headers = {**self.headers, "X-Workspace-Id": workspace_id}
+        if extra:
+            headers.update(extra)
+        return headers
 
     def _consume_local_fallback(self, bucket_key: str, limit: int, window_seconds: int) -> tuple[bool, int]:
         now_epoch = int(dt.datetime.now(dt.UTC).timestamp())
@@ -550,11 +556,12 @@ class SupabaseStorage(StorageBackend):
         return fallback
 
     def consume_rate_limit(self, bucket_key: str, limit: int, window_seconds: int = 60) -> tuple[bool, int]:
+        workspace_id = bucket_key.split(":", 1)[0]
         try:
             with httpx.Client(timeout=5.0) as client:
                 resp = client.post(
                     f"{self.base_url}/rpc/etlgraph_consume_rate_limit",
-                    headers=self.headers,
+                    headers=self._ws_headers(workspace_id),
                     json={
                         "p_bucket_key": bucket_key,
                         "p_limit": limit,
@@ -574,7 +581,10 @@ class SupabaseStorage(StorageBackend):
         now = _utc_now_iso()
         payload = {**batch, "updated_at": now}
         payload.setdefault("created_at", now)
-        headers = {**self.headers, "Prefer": "resolution=merge-duplicates,return=representation"}
+        headers = self._ws_headers(
+            batch["workspace_id"],
+            {"Prefer": "resolution=merge-duplicates,return=representation"},
+        )
         with httpx.Client(timeout=10.0) as client:
             resp = client.post(f"{self.base_url}/etlgraph_batches", headers=headers, json=payload)
             resp.raise_for_status()
@@ -585,7 +595,7 @@ class SupabaseStorage(StorageBackend):
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(
                 f"{self.base_url}/etlgraph_batches",
-                headers=self.headers,
+                headers=self._ws_headers(workspace_id),
                 params={"workspace_id": f"eq.{workspace_id}", "batch_id": f"eq.{batch_id}", "limit": "1"},
             )
             resp.raise_for_status()
@@ -599,7 +609,7 @@ class SupabaseStorage(StorageBackend):
             "encoding_used,delimiter_used,date_locale,mapping_json,anomalies_json,"
             "policy_json,summary_json,created_at,updated_at,committed_at"
         )
-        headers = {**self.headers, "Prefer": "count=exact"}
+        headers = self._ws_headers(workspace_id, {"Prefer": "count=exact"})
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(
                 f"{self.base_url}/etlgraph_batches",
@@ -617,7 +627,7 @@ class SupabaseStorage(StorageBackend):
             return items, self._parse_total(resp, len(items))
 
     def delete_batch(self, workspace_id: str, batch_id: str) -> bool:
-        headers = {**self.headers, "Prefer": "return=representation"}
+        headers = self._ws_headers(workspace_id, {"Prefer": "return=representation"})
         with httpx.Client(timeout=10.0) as client:
             resp = client.delete(
                 f"{self.base_url}/etlgraph_batches",
@@ -672,7 +682,7 @@ class SupabaseStorage(StorageBackend):
         with httpx.Client(timeout=15.0) as client:
             resp = client.post(
                 f"{self.base_url}/rpc/etlgraph_commit_batch",
-                headers=self.headers,
+                headers=self._ws_headers(workspace_id),
                 json=payload,
             )
             resp.raise_for_status()
@@ -703,7 +713,7 @@ class SupabaseStorage(StorageBackend):
             safe_q = re.sub(r"\s+", " ", safe_q).strip()
             if safe_q:
                 params["or"] = f"(record_key.ilike.*{safe_q}*,rag_text.ilike.*{safe_q}*)"
-        headers = {**self.headers, "Prefer": "count=exact"}
+        headers = self._ws_headers(workspace_id, {"Prefer": "count=exact"})
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(f"{self.base_url}/etlgraph_clean_records", headers=headers, params=params)
             resp.raise_for_status()
@@ -728,7 +738,7 @@ class SupabaseStorage(StorageBackend):
             params["batch_id"] = f"eq.{batch_id}"
         if issue_code:
             params["issues"] = f"cs.{json.dumps([{'code': issue_code}])}"
-        headers = {**self.headers, "Prefer": "count=exact"}
+        headers = self._ws_headers(workspace_id, {"Prefer": "count=exact"})
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(f"{self.base_url}/etlgraph_quarantine", headers=headers, params=params)
             resp.raise_for_status()
@@ -738,5 +748,5 @@ class SupabaseStorage(StorageBackend):
 
 def create_storage(settings: Settings) -> StorageBackend:
     if settings.uses_supabase:
-        return SupabaseStorage(settings.supabase_url, settings.supabase_service_role_key)
+        return SupabaseStorage(settings.supabase_url, settings.supabase_anon_key)
     return SQLiteStorage(settings.sqlite_path)

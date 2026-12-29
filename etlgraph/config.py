@@ -27,7 +27,7 @@ def _default_sqlite_path() -> str:
 @dataclass(frozen=True)
 class Settings:
     supabase_url: str
-    supabase_service_role_key: str
+    supabase_anon_key: str
     sqlite_path: str
     llm_api_key: str
     llm_base_url: str
@@ -38,7 +38,7 @@ class Settings:
 
     @property
     def uses_supabase(self) -> bool:
-        return bool(self.supabase_url and self.supabase_service_role_key)
+        return bool(self.supabase_url and self.supabase_anon_key)
 
     @property
     def llm_enabled(self) -> bool:
@@ -67,7 +67,7 @@ def get_settings() -> Settings:
 
     return Settings(
         supabase_url=os.getenv("SUPABASE_URL", "").strip().rstrip("/"),
-        supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip(),
+        supabase_anon_key=os.getenv("SUPABASE_ANON_KEY", "").strip(),
         sqlite_path=_default_sqlite_path(),
         llm_api_key=os.getenv("ETLGRAPH_LLM_API_KEY", "").strip(),
         llm_base_url=os.getenv("ETLGRAPH_LLM_BASE_URL", "https://api.openai.com/v1")

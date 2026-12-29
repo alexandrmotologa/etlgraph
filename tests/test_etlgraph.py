@@ -189,7 +189,7 @@ def test_api_end_to_end_hitl_commit_export_and_cleanup(tmp_path: Path, monkeypat
     db_file = tmp_path / "test_etlgraph.db"
     monkeypatch.setenv("ETLGRAPH_SQLITE_PATH", str(db_file))
     monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
 
     # Reload server module with isolated SQLite DB.
     import importlib
@@ -393,7 +393,7 @@ def test_api_guards_invalid_issue_code_duplicate_targets_and_recommit(
     db_file = tmp_path / "guards.db"
     monkeypatch.setenv("ETLGRAPH_SQLITE_PATH", str(db_file))
     monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
 
     import etlgraph.server as server_mod
 

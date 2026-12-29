@@ -2,6 +2,29 @@
 -- Enable pgcrypto if gen_random_uuid() is not already available.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+-- Helper: extract and validate the caller's workspace ID from PostgREST request headers.
+-- Returns NULL when absent or malformed so RLS denies access by default.
+CREATE OR REPLACE FUNCTION public.etlgraph_current_workspace()
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+    SELECT CASE
+        WHEN raw_ws ~ '^[a-zA-Z0-9_-]{3,64}$' THEN raw_ws
+        ELSE NULL
+    END
+    FROM (
+        SELECT btrim(
+            COALESCE(
+                (COALESCE(NULLIF(current_setting('request.headers', true), ''), '{}')::jsonb)->>'x-workspace-id',
+                ''
+            )
+        ) AS raw_ws
+    ) AS header_ctx;
+$$;
+
 -- 1. Batches: tracks uploaded datasets, mapping proposals, interrupt state, and counts.
 CREATE TABLE IF NOT EXISTS public.etlgraph_batches (
     batch_id TEXT PRIMARY KEY,
@@ -77,7 +100,7 @@ CREATE INDEX IF NOT EXISTS idx_etlgraph_quarantine_workspace_created
 CREATE INDEX IF NOT EXISTS idx_etlgraph_quarantine_batch
     ON public.etlgraph_quarantine (batch_id, row_index);
 
--- 4. Rate limits: fixed-window request counters scoped per bucket key.
+-- 4. Rate limits: fixed-window request counters scoped per workspace bucket key.
 CREATE TABLE IF NOT EXISTS public.etlgraph_rate_limits (
     bucket_key TEXT NOT NULL,
     window_start TIMESTAMPTZ NOT NULL,
@@ -88,7 +111,7 @@ CREATE TABLE IF NOT EXISTS public.etlgraph_rate_limits (
 CREATE INDEX IF NOT EXISTS idx_etlgraph_rate_limits_window
     ON public.etlgraph_rate_limits (window_start);
 
--- Atomic fixed-window rate-limit RPC (server-mediated, callable by service_role only).
+-- Atomic fixed-window rate-limit RPC (SECURITY INVOKER, workspace-header isolated).
 CREATE OR REPLACE FUNCTION public.etlgraph_consume_rate_limit(
     p_bucket_key TEXT,
     p_limit INTEGER DEFAULT 60,
@@ -105,16 +128,22 @@ SET search_path = public
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := NOW();
+    v_ws TEXT := public.etlgraph_current_workspace();
     v_window_start TIMESTAMPTZ;
     v_count INTEGER;
 BEGIN
+    IF v_ws IS NULL OR split_part(p_bucket_key, ':', 1) <> v_ws THEN
+        RAISE EXCEPTION 'Workspace header mismatch for rate limit bucket'
+            USING ERRCODE = '42501';
+    END IF;
+
     v_window_start := to_timestamp(
         floor(extract(epoch FROM v_now) / GREATEST(p_window_seconds, 1)) * GREATEST(p_window_seconds, 1)
     );
 
-    -- Opportunistic pruning of old windows keeps the table compact.
     DELETE FROM public.etlgraph_rate_limits
-    WHERE window_start < v_now - INTERVAL '1 hour';
+    WHERE split_part(bucket_key, ':', 1) = v_ws
+      AND window_start < v_now - INTERVAL '1 hour';
 
     INSERT INTO public.etlgraph_rate_limits (bucket_key, window_start, request_count)
     VALUES (p_bucket_key, v_window_start, 1)
@@ -129,28 +158,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.etlgraph_consume_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.etlgraph_consume_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;
-
--- Row Level Security: deny direct anon/authenticated PostgREST access.
--- All traffic flows through the FastAPI backend using workspace-scoped queries.
-ALTER TABLE public.etlgraph_batches ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.etlgraph_clean_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.etlgraph_quarantine ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.etlgraph_rate_limits ENABLE ROW LEVEL SECURITY;
-
--- Explicitly revoke direct client-role privileges for defense in depth.
-REVOKE ALL ON TABLE public.etlgraph_batches FROM anon, authenticated;
-REVOKE ALL ON TABLE public.etlgraph_clean_records FROM anon, authenticated;
-REVOKE ALL ON TABLE public.etlgraph_quarantine FROM anon, authenticated;
-REVOKE ALL ON TABLE public.etlgraph_rate_limits FROM anon, authenticated;
-
-GRANT ALL ON TABLE public.etlgraph_batches TO service_role;
-GRANT ALL ON TABLE public.etlgraph_clean_records TO service_role;
-GRANT ALL ON TABLE public.etlgraph_quarantine TO service_role;
-GRANT ALL ON TABLE public.etlgraph_rate_limits TO service_role;
-
--- Atomic batch commit RPC (single PostgreSQL transaction across quarantine, clean records, and batch status).
+-- Atomic batch commit RPC (single PostgreSQL transaction, SECURITY INVOKER, workspace-header isolated).
 CREATE OR REPLACE FUNCTION public.etlgraph_commit_batch(
     p_workspace_id TEXT,
     p_batch_id TEXT,
@@ -165,8 +173,14 @@ SET search_path = public
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := NOW();
+    v_ws TEXT := public.etlgraph_current_workspace();
     v_row public.etlgraph_batches;
 BEGIN
+    IF v_ws IS NULL OR p_workspace_id <> v_ws THEN
+        RAISE EXCEPTION 'Workspace header mismatch for batch commit'
+            USING ERRCODE = '42501';
+    END IF;
+
     SELECT * INTO v_row
     FROM public.etlgraph_batches
     WHERE workspace_id = p_workspace_id AND batch_id = p_batch_id
@@ -245,5 +259,84 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.etlgraph_commit_batch(TEXT, TEXT, JSONB, JSONB, JSONB) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.etlgraph_commit_batch(TEXT, TEXT, JSONB, JSONB, JSONB) TO service_role;
+-- Row Level Security: strict workspace-header isolation for anon.
+ALTER TABLE public.etlgraph_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.etlgraph_clean_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.etlgraph_quarantine ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.etlgraph_rate_limits ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'etlgraph_batches' AND policyname = 'etlgraph_batches_workspace_isolation'
+    ) THEN
+        CREATE POLICY etlgraph_batches_workspace_isolation
+            ON public.etlgraph_batches
+            FOR ALL
+            TO anon
+            USING (workspace_id = public.etlgraph_current_workspace())
+            WITH CHECK (workspace_id = public.etlgraph_current_workspace());
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'etlgraph_clean_records' AND policyname = 'etlgraph_clean_records_workspace_isolation'
+    ) THEN
+        CREATE POLICY etlgraph_clean_records_workspace_isolation
+            ON public.etlgraph_clean_records
+            FOR ALL
+            TO anon
+            USING (workspace_id = public.etlgraph_current_workspace())
+            WITH CHECK (workspace_id = public.etlgraph_current_workspace());
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'etlgraph_quarantine' AND policyname = 'etlgraph_quarantine_workspace_isolation'
+    ) THEN
+        CREATE POLICY etlgraph_quarantine_workspace_isolation
+            ON public.etlgraph_quarantine
+            FOR ALL
+            TO anon
+            USING (workspace_id = public.etlgraph_current_workspace())
+            WITH CHECK (workspace_id = public.etlgraph_current_workspace());
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'etlgraph_rate_limits' AND policyname = 'etlgraph_rate_limits_workspace_isolation'
+    ) THEN
+        CREATE POLICY etlgraph_rate_limits_workspace_isolation
+            ON public.etlgraph_rate_limits
+            FOR ALL
+            TO anon
+            USING (split_part(bucket_key, ':', 1) = public.etlgraph_current_workspace())
+            WITH CHECK (split_part(bucket_key, ':', 1) = public.etlgraph_current_workspace());
+    END IF;
+END
+$$;
+
+-- Least-privilege grants strictly scoped to etlgraph_* objects.
+REVOKE ALL ON TABLE public.etlgraph_batches FROM PUBLIC, authenticated;
+REVOKE ALL ON TABLE public.etlgraph_clean_records FROM PUBLIC, authenticated;
+REVOKE ALL ON TABLE public.etlgraph_quarantine FROM PUBLIC, authenticated;
+REVOKE ALL ON TABLE public.etlgraph_rate_limits FROM PUBLIC, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.etlgraph_batches TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.etlgraph_clean_records TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.etlgraph_quarantine TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.etlgraph_rate_limits TO anon;
+
+GRANT ALL ON TABLE public.etlgraph_batches TO service_role;
+GRANT ALL ON TABLE public.etlgraph_clean_records TO service_role;
+GRANT ALL ON TABLE public.etlgraph_quarantine TO service_role;
+GRANT ALL ON TABLE public.etlgraph_rate_limits TO service_role;
+
+REVOKE EXECUTE ON FUNCTION public.etlgraph_current_workspace() FROM PUBLIC, authenticated;
+REVOKE EXECUTE ON FUNCTION public.etlgraph_consume_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, authenticated;
+REVOKE EXECUTE ON FUNCTION public.etlgraph_commit_batch(TEXT, TEXT, JSONB, JSONB, JSONB) FROM PUBLIC, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.etlgraph_current_workspace() TO anon, service_role;
+GRANT EXECUTE ON FUNCTION public.etlgraph_consume_rate_limit(TEXT, INTEGER, INTEGER) TO anon, service_role;
+GRANT EXECUTE ON FUNCTION public.etlgraph_commit_batch(TEXT, TEXT, JSONB, JSONB, JSONB) TO anon, service_role;

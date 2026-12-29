@@ -56,7 +56,7 @@ Open `http://localhost:3000`. Without Supabase variables configured, the backend
 
 Copy `.env.example` to `.env` and fill only the variables you need:
 
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: enable Supabase Postgres persistence using `docs/supabase_schema.sql`.
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY`: enable Supabase Postgres persistence using `docs/supabase_schema.sql` (strict workspace-scoped RLS and `SECURITY INVOKER` RPCs).
 - `ETLGRAPH_SQLITE_PATH`: local SQLite WAL database path when Supabase is unset.
 - `ETLGRAPH_LLM_API_KEY`, `ETLGRAPH_LLM_BASE_URL`, `ETLGRAPH_LLM_MODEL`: optional LLM tie-breaker for ambiguous column headers.
 - `ETLGRAPH_CORS_ORIGINS`: comma-separated allowed browser origins.
