@@ -53,3 +53,5 @@ Thumbs.db
 tmp/
 *.tmp.png
 *.capture.png
+
+next-env.d.ts
