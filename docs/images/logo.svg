@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle-clip">
+      <rect x="24" y="24" width="976" height="976" rx="220" />
+    </clipPath>
+
+    <linearGradient id="teal-cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f5ff"/>
+      <stop offset="55%" stop-color="#0d9488"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+
+    <linearGradient id="eye-glow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+
+    <linearGradient id="hex-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+
+    <filter id="subtle-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0f172a" flood-opacity="0.14" />
+    </filter>
+  </defs>
+
+  <!-- Luxury White Squircle Container -->
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="#ffffff" stroke="#e2e8f0" stroke-width="6" />
+
+  <g clip-path="url(#squircle-clip)">
+    <g transform="translate(512, 512)" filter="url(#subtle-shadow)">
+
+      <!-- Architectural Hexagonal Frame -->
+      <polygon points="0,-396 343,-198 343,198 0,396 -343,198 -343,-198"
+        fill="none" stroke="url(#hex-grad)" stroke-width="38" stroke-linejoin="round" />
+
+      <polygon points="0,-356 308,-178 308,178 0,356 -308,178 -308,-178"
+        fill="none" stroke="#0d9488" stroke-width="4" opacity="0.45" stroke-dasharray="16,12" />
+
+      <g transform="translate(0, 10) scale(0.86)">
+      <!-- Watertight Solid Base Silhouette of Origami Raccoon (Zero-Leak Rule) -->
+      <path d="
+        M 0,-210
+        L 78,-192
+        L 168,-278
+        L 228,-196
+        L 202,-88
+        L 276,22
+        L 242,108
+        L 146,162
+        L 196,214
+        L 112,262
+        L 0,296
+        L -112,262
+        L -196,214
+        L -146,162
+        L -242,108
+        L -276,22
+        L -202,-88
+        L -228,-196
+        L -168,-278
+        L -78,-192
+        Z
+      " fill="#0f172a" />
+
+      <!-- === EARS === -->
+      <!-- Left Ear -->
+      <polygon points="-78,-192 -168,-278 -202,-88" fill="#1e293b" />
+      <polygon points="-168,-278 -228,-196 -202,-88" fill="#0b0f19" />
+      <polygon points="-104,-176 -164,-242 -184,-120" fill="#94a3b8" />
+      <polygon points="-124,-164 -160,-212 -168,-134" fill="#cbd5e1" />
+      <!-- Right Ear -->
+      <polygon points="78,-192 168,-278 202,-88" fill="#334155" />
+      <polygon points="168,-278 228,-196 202,-88" fill="#0f172a" />
+      <polygon points="104,-176 164,-242 184,-120" fill="#64748b" />
+      <polygon points="124,-164 160,-212 168,-134" fill="#94a3b8" />
+
+      <!-- === FOREHEAD & CROWN === -->
+      <polygon points="0,-210 -78,-192 -42,-92 0,-118" fill="#475569" />
+      <polygon points="0,-210 78,-192 42,-92 0,-118" fill="#64748b" />
+      <polygon points="-78,-192 -202,-88 -96,-72 -42,-92" fill="#334155" />
+      <polygon points="78,-192 202,-88 96,-72 42,-92" fill="#475569" />
+      <!-- Iconic Central Forehead Dark Stripe (Integrated Low-Poly Facet) -->
+      <polygon points="0,-210 -24,-118 0,-86 24,-118" fill="#0f172a" />
+      <polygon points="-24,-118 0,-86 0,24 -32,-18" fill="#0b0f19" />
+      <polygon points="24,-118 0,-86 0,24 32,-18" fill="#1e293b" />
+
+      <!-- === CHEEK RUFFS (Wide Raccoon Silhouettes) === -->
+      <!-- Left Cheek -->
+      <polygon points="-202,-88 -276,22 -176,18 -96,-72" fill="#cbd5e1" />
+      <polygon points="-276,22 -242,108 -146,84 -176,18" fill="#94a3b8" />
+      <polygon points="-242,108 -146,162 -76,120 -146,84" fill="#64748b" />
+      <polygon points="-146,84 -76,120 -58,52 -176,18" fill="#cbd5e1" />
+      <!-- Right Cheek -->
+      <polygon points="202,-88 276,22 176,18 96,-72" fill="#e2e8f0" />
+      <polygon points="276,22 242,108 146,84 176,18" fill="#cbd5e1" />
+      <polygon points="242,108 146,162 76,120 146,84" fill="#94a3b8" />
+      <polygon points="146,84 76,120 58,52 176,18" fill="#e2e8f0" />
+
+      <!-- === ICONIC RACCOON OBSIDIAN BANDIT MASK (Integrated Polygonal Facets) === -->
+      <!-- Left Mask -->
+      <polygon points="-42,-92 -96,-72 -176,18 -58,52 -32,-18" fill="#0b0f19" />
+      <polygon points="-96,-72 -202,-88 -176,18" fill="#1e293b" />
+      <!-- Right Mask -->
+      <polygon points="42,-92 96,-72 176,18 58,52 32,-18" fill="#0f172a" />
+      <polygon points="96,-72 202,-88 176,18" fill="#1e293b" />
+
+      <!-- === WHITE-SILVER BROW ARCHES (Sharp Alert Framing) === -->
+      <polygon points="-44,-66 -92,-76 -122,-54 -62,-48" fill="#e2e8f0" opacity="0.92" />
+      <polygon points="44,-66 92,-76 122,-54 62,-48" fill="#f1f5f9" opacity="0.92" />
+
+      <!-- === FOCUSED ALMOND EYES (No cartoon circles, upward alert cant) === -->
+      <!-- Left Eye Socket & Iris -->
+      <polygon points="-56,-14 -116,-36 -130,-10 -94,10 -54,2" fill="#020617" />
+      <polygon points="-62,-12 -110,-28 -120,-9 -92,4 -60,-2" fill="url(#eye-glow)" />
+      <polygon points="-87,-19 -95,-9 -89,2 -81,-9" fill="#0b0f19" />
+      <polygon points="-98,-17 -105,-14 -101,-8" fill="#ffffff" opacity="0.92" />
+      <!-- Right Eye Socket & Iris -->
+      <polygon points="56,-14 116,-36 130,-10 94,10 54,2" fill="#020617" />
+      <polygon points="62,-12 110,-28 120,-9 92,4 60,-2" fill="url(#eye-glow)" />
+      <polygon points="87,-19 95,-9 89,2 81,-9" fill="#0b0f19" />
+      <polygon points="76,-17 69,-14 73,-8" fill="#ffffff" opacity="0.92" />
+
+      <!-- === MUZZLE & NOSE BRIDGE (Wide Horizontal Slate-Silver Pads, Zero Buck-Teeth Illusion) === -->
+      <!-- Bridge -->
+      <polygon points="0,24 -32,-18 -58,52 0,72" fill="#475569" />
+      <polygon points="0,24 32,-18 58,52 0,72" fill="#64748b" />
+      <!-- Lateral Whisker Pads -->
+      <polygon points="-58,52 -118,88 -76,120 0,104 0,72" fill="#cbd5e1" />
+      <polygon points="58,52 118,88 76,120 0,104 0,72" fill="#e2e8f0" />
+      <!-- Lower Chin -->
+      <polygon points="-76,120 0,104 0,152 -46,144" fill="#94a3b8" />
+      <polygon points="76,120 0,104 0,152 46,144" fill="#cbd5e1" />
+      <!-- Tapered Nose -->
+      <polygon points="0,72 -32,78 -22,102 0,112 22,102 32,78" fill="#0f172a" />
+      <polygon points="0,72 -26,79 0,88 26,79" fill="#334155" />
+      <!-- Subtle Cyan Nose Specular -->
+      <polygon points="-10,80 10,80 0,86" fill="#22d3ee" opacity="0.65" />
+
+      <!-- === GEOMETRIC COLLAR / CHEST ARMOR (No code brackets!) === -->
+      <polygon points="-146,162 -196,214 -112,262 0,296 0,152 -46,144" fill="#1e293b" />
+      <polygon points="146,162 196,214 112,262 0,296 0,152 46,144" fill="#0f172a" />
+      <polygon points="-76,120 -146,162 -46,144" fill="#334155" />
+      <polygon points="76,120 146,162 46,144" fill="#334155" />
+      <!-- Central Geometric Emerald-Teal Filter Crest -->
+      <polygon points="0,164 -34,200 0,248 34,200" fill="url(#teal-cyan)" />
+      <polygon points="0,174 -22,200 0,236 22,200" fill="#0f172a" opacity="0.25" />
+      <polygon points="0,180 0,234 18,200" fill="#e0f2fe" opacity="0.35" />
+
+      <!-- Subtle Facet Ridge Symmetry Line -->
+      <line x1="0" y1="24" x2="0" y2="72" stroke="#94a3b8" stroke-width="2" opacity="0.4" />
+      </g>
+    </g>
+  </g>
+</svg>
