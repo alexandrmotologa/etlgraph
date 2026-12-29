@@ -401,14 +401,14 @@ export function StudioClient() {
 
       <section
         aria-label="Upload or choose sample dataset"
-        className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+        className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
       >
         <div className="grid-surface min-w-0 max-w-full rounded-lg p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#0F172A]">Sample European Datasets</h2>
             <span className="text-xs text-[#475569]">Real messy exports</span>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {datasets.map((ds) => {
               const selected = activeDatasetId === ds.id;
               return (
@@ -547,8 +547,8 @@ export function StudioClient() {
 
       {analysis && activeSchema && (
         <div className="min-w-0 max-w-full space-y-5">
-          <div className="grid-surface flex flex-wrap items-center justify-between gap-4 rounded-lg px-4 py-3 sm:px-5">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="grid-surface flex min-w-0 max-w-full flex-wrap items-center justify-between gap-4 rounded-lg px-4 py-3 sm:px-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 text-xs">
               <div>
                 <span className="text-[#475569]">File: </span>
                 <span className="font-mono-data font-semibold text-[#0F172A]">
@@ -613,8 +613,8 @@ export function StudioClient() {
               aria-label="Human review gate policy controls"
               className="min-w-0 max-w-full rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-4 sm:p-5"
             >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex min-w-0 items-start gap-2.5">
                   <PauseCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]" aria-hidden="true" />
                   <div className="min-w-0">
                     <h2 className="text-base font-semibold text-[#0F172A]">
@@ -628,7 +628,7 @@ export function StudioClient() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <label htmlFor="date-locale-select" className="text-xs font-medium text-[#0F172A]">
                     Slash Date Locale
                   </label>
@@ -679,7 +679,7 @@ export function StudioClient() {
                 </div>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#FDE68A] pt-4">
+              <div className="mt-4 flex flex-col gap-3 border-t border-[#FDE68A] pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <input
                   type="text"
                   value={reviewerNote}
@@ -693,7 +693,7 @@ export function StudioClient() {
                   type="button"
                   disabled={isCommitting || isPreviewing}
                   onClick={() => void handleCommit()}
-                  className="inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md bg-[#0F766E] px-5 py-2 text-sm font-semibold text-white transition-transform duration-100 hover:bg-[#115E59] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[42px] w-full shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md bg-[#0F766E] px-5 py-2 text-sm font-semibold text-white transition-transform duration-100 hover:bg-[#115E59] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   {isCommitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

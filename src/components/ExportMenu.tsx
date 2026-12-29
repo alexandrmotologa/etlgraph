@@ -39,7 +39,7 @@ export function ExportMenu({
   return (
     <section
       aria-label="Commit summary and exports"
-      className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-4 sm:p-5"
+      className="min-w-0 max-w-full rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">

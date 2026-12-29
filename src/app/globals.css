@@ -83,6 +83,8 @@
   background-color: var(--surface);
   border: 1px solid var(--border);
   box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .heading-page {
@@ -92,6 +94,10 @@
 }
 
 .table-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
